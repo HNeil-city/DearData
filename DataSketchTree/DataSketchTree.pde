@@ -20,7 +20,7 @@ float[] ratios, hours;    // NaN when the feature has no actual hours yet
 ArrayList<String> groupNames = new ArrayList<String>();
 ArrayList<Branch> branches = new ArrayList<Branch>();
 ArrayList<GroupSelector> selectors = new ArrayList<GroupSelector>();
-String currentlySelected;
+String currentlySelected, lastSelected;
 float originX, originY;
 
 Slider slider;
@@ -35,10 +35,17 @@ void setup() {
   buildTree(true);
   
   slider = new Slider(20, height - 60, 10, 30, false);
+  currentlySelected = "ALL";
+  lastSelected = "ALL";
 }
 
 void draw() {
+  //Use lastSelected to detect a change in selectedGroup
   currentlySelected = getSelectedGroup();
+  if (currentlySelected != lastSelected) buildTree(false);
+  lastSelected = currentlySelected;
+  
+  println(currentlySelected);
   //println(currentlySelected);
   if (slider.getSlidePer() < 0.01) shuffleFrame = frameCount + 1; // dont shuffle
   else if (slider.getSlidePer() > 0.99) shuffleFrame = 1; // min (every frame)
@@ -135,7 +142,7 @@ String getSelectedGroup(){
   for (GroupSelector g : selectors){
     if (g.isSelected()) { 
       selected = g; 
-      break; 
+      break;
     }
   }
   
@@ -181,10 +188,17 @@ float hueOf(String group) {
 void buildTree(boolean log) {
   branches.clear();
 
-  // Only rows with hours are drawn, in their current order
+  // Only rows with hours are drawn, in their current order, in the selected group
   ArrayList<Integer> order = new ArrayList<Integer>();
-  for (int i = 0; i < rowCount; i++) {
-    if (!Float.isNaN(ratios[i])) order.add(i);
+  if(currentlySelected == "ALL"){
+    for (int i = 0; i < rowCount; i++) {
+      if (!Float.isNaN(ratios[i])) order.add(i);
+    }
+  }
+  else{
+    for (int i = 0; i < rowCount; i++) {
+      if (!Float.isNaN(ratios[i]) && groups[i] == currentlySelected) order.add(i);
+    }
   }
   int n = order.size();
 

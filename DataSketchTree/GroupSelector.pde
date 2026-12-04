@@ -27,7 +27,6 @@ public class GroupSelector {
   float lastPressX, lastPressY;
   
   void setLastPressed(){
-    println("Mouse Pressed");
     lastPressX = mouseX;
     lastPressY = mouseY;
   }
