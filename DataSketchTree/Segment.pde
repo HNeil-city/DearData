@@ -2,16 +2,16 @@
 public class Segment {
   private float x1, y1, x2, y2;
   private int id;               // feature id from the CSV
-  private float hue;            // colour from the feature's group
+  private int col;               // colour from the feature's group
   private int strokeWeight = 1;
 
-  public Segment(float x1, float y1, float x2, float y2, int id, float hue) {
+  public Segment(float x1, float y1, float x2, float y2, int id, int col) {
     this.x1 = x1;
     this.y1 = y1;
     this.x2 = x2;
     this.y2 = y2;
     this.id = id;
-    this.hue = hue;
+    this.col = col;
   }
 
   public void setStrokeWeight(int strokeWeight) {
@@ -32,7 +32,7 @@ public class Segment {
   public void drawThisSegment() {
     strokeWeight(strokeWeight);
     if (isHovered()) stroke(0, 0, 1);   // white highlight
-    else stroke(hue, 1, 1);
+    else stroke(col);
     line(x1, y1, x2, y2);
   }
 

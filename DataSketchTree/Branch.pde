@@ -2,8 +2,8 @@
 public class Branch {
   private ArrayList<Segment> segments = new ArrayList<Segment>();
 
-  public void createSegment(float x1, float y1, float x2, float y2, int id, float hue, int weight) {
-    Segment s = new Segment(x1, y1, x2, y2, id, hue);
+  public void createSegment(float x1, float y1, float x2, float y2, int id, int col, int weight) {
+    Segment s = new Segment(x1, y1, x2, y2, id, col);
     s.setStrokeWeight(weight);
     segments.add(s);
   }

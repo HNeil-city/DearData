@@ -1,12 +1,18 @@
 // Tree of features built purely from list order: each segment can sprout up to MAX_CHILDREN more.
-// Angle = actual/estimated hours, length = actual hours, colour = group. Reshuffles itself every SHUFFLE_EVERY frames.
+// Angle = actual/estimated hours, length = actual hours, colour = group. Reshuffles itself every MAX_SHUFFLE_FRAMES frames.
 
 final float ANGLE_RANGE = QUARTER_PI; // max lean away from straight up
-final float SIBLING_SPREAD = 0; // radians between siblings so they don't overlap (0 = off)
-final float LEN_SCALE = 25;
+final float SIBLING_SPREAD = 0.5; // radians between siblings so they don't overlap (0 = off)
+final float LEN_SCALE = 18;   // px per hour: keeps the whole tree inside the 800px window in practically every shuffle
 final int MAX_CHILDREN = 2; // most segments that can sprout from one segment
-final int TRUNK_WEIGHT = 6; 
+final int TRUNK_WEIGHT = 8;   // trunk thickness; each level up is 1px thinner (never below MIN_WEIGHT)
+final int MIN_WEIGHT = 2;
 final String DATA_FILE = "../feature_data_tree.csv";
+
+// Colours: one per group, picked to be as far apart as possible (CIEDE2000) while all reading well on BG.
+// They are ordered so that neighbouring groups (A, B, C...) are as different as possible.
+final color BG = #11141B;
+final color[] PALETTE = { #00DE72, #FD4EC3, #ABCF20, #AE9FFA, #E6BB63, #069DEE, #6DA451, #F96560, #00D9BF, #F36F1A };
 
 final int MAX_SHUFFLE_FRAMES = 50; // frames between shuffles (60 frames = 1 second)
 int shuffleFrame;
@@ -20,14 +26,15 @@ float[] ratios, hours;    // NaN when the feature has no actual hours yet
 ArrayList<String> groupNames = new ArrayList<String>();
 ArrayList<Branch> branches = new ArrayList<Branch>();
 ArrayList<GroupSelector> selectors = new ArrayList<GroupSelector>();
-String currentlySelected, lastSelected;
+String currentlySelected = "ALL", lastSelected = "ALL";   // must be non-null before the first buildTree()
 float originX, originY;
 
 Slider slider;
 
 void setup() {
   size(800, 800);
-  colorMode(HSB, 360, 1, 1);
+  colorMode(HSB, 360, 1, 1);   // Slider.pde draws its greys/whites in HSB
+  strokeCap(ROUND);            // rounded joints so segments read as one continuous tree
   originX = width / 2;
   originY = height - 60;   // low origin so the tree grows upward into the window
   loadData();
@@ -35,17 +42,14 @@ void setup() {
   buildTree(true);
   
   slider = new Slider(20, height - 60, 10, 30, false);
-  currentlySelected = "ALL";
-  lastSelected = "ALL";
 }
 
 void draw() {
   //Use lastSelected to detect a change in selectedGroup
   currentlySelected = getSelectedGroup();
-  if (currentlySelected != lastSelected) buildTree(false);
+  if (!currentlySelected.equals(lastSelected)) buildTree(false);
   lastSelected = currentlySelected;
   
-  println(currentlySelected);
   //println(currentlySelected);
   if (slider.getSlidePer() < 0.01) shuffleFrame = frameCount + 1; // dont shuffle
   else if (slider.getSlidePer() > 0.99) shuffleFrame = 1; // min (every frame)
@@ -57,10 +61,12 @@ void draw() {
     shuffleData(); //Shuffle the data then rebuils the tree
     buildTree(false);
   }
-  background(0);
+  background(BG);
+  strokeWeight(1);   // Slider never sets its own weight, so reset it or it inherits the last segment's
   slider.drawSlider();
   for (Branch b : branches) b.drawThisBranch();
-  for (GroupSelector g : selectors) g.drawThisSelector();
+  boolean filtering = !currentlySelected.equals("ALL");
+  for (GroupSelector g : selectors) g.drawThisSelector(filtering && !g.isSelected());   // dim the others while filtering
   for (Branch b : branches) b.drawLabels();   // labels last so nothing covers them
 }
 
@@ -69,15 +75,24 @@ void keyPressed() {
   slider.moveWithKey();
   if (key == 'r' || key == 'R') {
     loadData();
+    setSelectors(50, 10, 35);
+    currentlySelected = "ALL";
+    lastSelected = "ALL";
     buildTree(true);
   }
 }
 
 //on mouse pressed stuff
 void mousePressed() {
-  for(GroupSelector g : selectors) {
-    g.setLastPressed();
+  GroupSelector clicked = null;
+  for (GroupSelector g : selectors) {
+    if (g.isHovering(mouseX, mouseY)) clicked = g;
   }
+  if (clicked == null) return;   // clicking the slider / tree must not change the filter
+
+  boolean wasSelected = clicked.isSelected();
+  for (GroupSelector g : selectors) g.setSelected(false);
+  clicked.setSelected(!wasSelected);   // click again to go back to ALL
 }
 
 // shuffle applied to every data array together
@@ -124,8 +139,7 @@ void loadData() {
 void setSelectors(float sx, float sy, float size){
   selectors.clear();
   for(String s : groupNames){
-    float hue = hueOf(s);
-    GroupSelector newSelector = new GroupSelector(hue);
+    GroupSelector newSelector = new GroupSelector(colorOf(s), labelOf(s));
     selectors.add(newSelector);
   }
   
@@ -178,9 +192,15 @@ float[] endPointFinder(float sx, float sy, float len, float angle) {
   return new float[] { sx + len * cos(angle), sy - len * sin(angle) };
 }
 
-// Hue comes from the group's fixed position in groupNames, so shuffling never recolours
-float hueOf(String group) {
-  return groupNames.indexOf(group) * (360.0 / groupNames.size());
+// Colour comes from the group's fixed position in groupNames, so shuffling never recolours
+color colorOf(String group) {
+  return PALETTE[groupNames.indexOf(group) % PALETTE.length];
+}
+
+// Short tag shown on the selector square: "Group A" -> "A"
+String labelOf(String group) {
+  String last = group.substring(group.lastIndexOf(' ') + 1);
+  return last.length() > 2 ? last.substring(0, 1) : last;
 }
 
 // tree stuff
@@ -190,15 +210,10 @@ void buildTree(boolean log) {
 
   // Only rows with hours are drawn, in their current order, in the selected group
   ArrayList<Integer> order = new ArrayList<Integer>();
-  if(currentlySelected == "ALL"){
-    for (int i = 0; i < rowCount; i++) {
-      if (!Float.isNaN(ratios[i])) order.add(i);
-    }
-  }
-  else{
-    for (int i = 0; i < rowCount; i++) {
-      if (!Float.isNaN(ratios[i]) && groups[i] == currentlySelected) order.add(i);
-    }
+  boolean showAll = currentlySelected.equals("ALL");
+  for (int i = 0; i < rowCount; i++) {
+    if (Float.isNaN(ratios[i])) continue;
+    if (showAll || groups[i].equals(currentlySelected)) order.add(i);   // equals(), NOT ==
   }
   int n = order.size();
 
@@ -235,7 +250,7 @@ void buildTree(boolean log) {
 
     float angle = calculateAngle(ratios[r]) + spread;
     float[] end = endPointFinder(sx, sy, calculateLength(hours[r]), angle);
-    branch.createSegment(sx, sy, end[0], end[1], ids[r], hueOf(groups[r]), max(1, TRUNK_WEIGHT - depth[k]));
+    branch.createSegment(sx, sy, end[0], end[1], ids[r], colorOf(groups[r]), max(MIN_WEIGHT, TRUNK_WEIGHT - depth[k]));
 
     endPoints[k] = end;
     deepest = max(deepest, depth[k]);
