@@ -1,4 +1,4 @@
-// Tree of features built purely from list order: each segment can sprout up to MAX_CHILDREN more.
+ // Tree of features built purely from list order: each segment can sprout up to MAX_CHILDREN more.
 // Angle = actual/estimated hours, length = actual hours, colour = group. Reshuffles itself every MAX_SHUFFLE_FRAMES frames.
 
 final float ANGLE_RANGE = QUARTER_PI; // max lean away from straight up
@@ -32,6 +32,7 @@ float originX, originY;
 Slider slider;
 
 void setup() {
+  pixelDensity(2);
   size(800, 800);
   colorMode(HSB, 360, 1, 1);   // Slider.pde draws its greys/whites in HSB
   strokeCap(ROUND);            // rounded joints so segments read as one continuous tree
@@ -67,6 +68,7 @@ void draw() {
   for (Branch b : branches) b.drawThisBranch();
   boolean filtering = !currentlySelected.equals("ALL");
   for (GroupSelector g : selectors) g.drawThisSelector(filtering && !g.isSelected());   // dim the others while filtering
+  drawKey();
   for (Branch b : branches) b.drawLabels();   // labels last so nothing covers them
 }
 
@@ -257,4 +259,84 @@ void buildTree(boolean log) {
   }
 
   if (log) println("Rows: " + rowCount + ", drawn: " + n + ", branches: " + branches.size() + ", levels: " + (n > 0 ? deepest + 1 : 0));
+}
+
+// Key in the bottom-right corner. Everything is drawn with the tree's own helpers
+// (calculateAngle, calculateLength, colorOf), so it stays correct if you change ANGLE_RANGE or LEN_SCALE.
+void drawKey() {
+  final float W = 224, PAD = 12, MARGIN = 12, H = 166;
+  final color PANEL = #181C26, EDGE = #2C3342, TEXT = #C9CED8, MUTED = #8A93A6;
+  float x = width - W - MARGIN;
+  float y = height - H - MARGIN;
+  float tx = x + PAD;   // left edge of the content
+  float ty = y + PAD;   // top of the content
+
+  pushStyle();          // so our text/stroke settings don't leak into the labels or slider
+  strokeWeight(1);
+  stroke(EDGE);
+  fill(PANEL);
+  rect(x, y, W, H, 8);
+
+  textAlign(LEFT, TOP);
+  textSize(11);
+
+  // 1. Angle: three short branches at the tilt that 0.5x, 1x and 2x would get
+  fill(TEXT);
+  text("Angle = actual / estimate", tx, ty);
+  float[] shown = { 0.5, 1, 2 };
+  String[] names = { "0.5x under", "1x on est.", "2x over" };
+  float colW = (W - 2 * PAD) / shown.length;
+  for (int i = 0; i < shown.length; i++) {
+    float cx = tx + colW * (i + 0.5);
+    float by = ty + 42;
+    float[] tip = endPointFinder(cx, by, 26, calculateAngle(shown[i]));
+    stroke(TEXT);
+    strokeWeight(3);
+    line(cx, by, tip[0], tip[1]);
+    noStroke();
+    fill(MUTED);
+    textSize(10);
+    textAlign(CENTER, TOP);
+    text(names[i], cx, by + 6);
+  }
+
+  // 2. Length: a scale bar the same length a 5 hour segment is drawn
+  textAlign(LEFT, TOP);
+  textSize(11);
+  fill(TEXT);
+  text("Length = actual hours", tx, ty + 72);
+  float barLen = calculateLength(5);
+  float barY = ty + 98;
+  stroke(TEXT);
+  strokeWeight(2);
+  line(tx, barY, tx + barLen, barY);
+  line(tx, barY - 4, tx, barY + 4);
+  line(tx + barLen, barY - 4, tx + barLen, barY + 4);
+  noStroke();
+  fill(MUTED);
+  textSize(10);
+  textAlign(LEFT, CENTER);
+  text("5 hrs", tx + barLen + 8, barY - 1);
+
+  // 3. Colour: one swatch per group, same letters as the selectors at the top
+  textAlign(LEFT, TOP);
+  textSize(11);
+  fill(TEXT);
+  text("Colour = group", tx, ty + 112);
+  int n = groupNames.size();
+  if (n > 0) {
+    float gap = 3;
+    float sw = min(16, (W - 2 * PAD - gap * (n - 1)) / n);
+    textAlign(CENTER, CENTER);
+    textSize(9);
+    for (int i = 0; i < n; i++) {
+      float sx = tx + i * (sw + gap);
+      float sy = ty + 128;
+      fill(colorOf(groupNames.get(i)));
+      square(sx, sy, sw);
+      fill(BG);
+      text(labelOf(groupNames.get(i)), sx + sw / 2, sy + sw / 2 - 1);
+    }
+  }
+  popStyle();
 }
